@@ -1,3 +1,6 @@
+# Personal chat database, uploads, key, and session secret
+/.chat-data/
+
 x.py
 yarn.lock
 .DS_Store

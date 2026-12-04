@@ -77,7 +77,6 @@
 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
 	import ViewSelector from './common/ViewSelector.svelte';
 	import TagSelector from './common/TagSelector.svelte';
-	import CommunityDiscover from './common/CommunityDiscover.svelte';
 	import Pagination from '../common/Pagination.svelte';
 	import Badge from '$lib/components/common/Badge.svelte';
 
@@ -269,28 +268,6 @@
 			name: `${model.name} (Clone)`
 		});
 		goto('/workspace/models/create');
-	};
-
-	const shareModelHandler = async (model) => {
-		// LICENSE covers this Open WebUI Community wordmark.
-		// Do not alter, remove, obscure, or replace it except as LICENSE permits:
-		// https://docs.openwebui.com/license.
-		toast.success($i18n.t('Redirecting you to Open WebUI Community'));
-
-		const url = 'https://openwebui.com';
-		const fullModel = getFullModel(model);
-
-		const tab = await window.open(`${url}/post?type=model`, '_blank');
-
-		const messageHandler = async (event) => {
-			if (event.origin !== url) return;
-			if (event.data === 'loaded') {
-				tab.postMessage(JSON.stringify(await fullModel), '*');
-				window.removeEventListener('message', messageHandler);
-			}
-		};
-
-		window.addEventListener('message', messageHandler, false);
 	};
 
 	const hideModelHandler = async (model) => {
@@ -930,9 +907,6 @@
 													editHandler={() => {
 														goto(`/workspace/models/edit?id=${encodeURIComponent(model.id)}`);
 													}}
-													shareHandler={() => {
-														shareModelHandler(model);
-													}}
 													cloneHandler={() => {
 														cloneModelHandler(model);
 													}}
@@ -1015,14 +989,6 @@
 			</div>
 		{/if}
 	</div>
-
-	{#if $config?.features.enable_community_sharing}
-		<CommunityDiscover
-			href="https://openwebui.com/search?type=model"
-			title={$i18n.t('Discover a model')}
-			description={$i18n.t('Discover, download, and explore model presets')}
-		/>
-	{/if}
 {:else}
 	<div class="w-full h-full flex justify-center items-center">
 		<Spinner className="size-5" />

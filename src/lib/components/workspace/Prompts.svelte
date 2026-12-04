@@ -50,7 +50,6 @@
 	import GarbageBin from '../icons/GarbageBin.svelte';
 	import ViewSelector from './common/ViewSelector.svelte';
 	import TagSelector from './common/TagSelector.svelte';
-	import CommunityDiscover from './common/CommunityDiscover.svelte';
 	import Badge from '$lib/components/common/Badge.svelte';
 	import Switch from '../common/Switch.svelte';
 	import Pagination from '../common/Pagination.svelte';
@@ -222,27 +221,6 @@
 		} catch (err) {
 			console.error(err);
 		}
-	};
-
-	const shareHandler = async (prompt) => {
-		// LICENSE covers this Open WebUI Community wordmark.
-		// Do not alter, remove, obscure, or replace it except as LICENSE permits:
-		// https://docs.openwebui.com/license.
-		toast.success($i18n.t('Redirecting you to Open WebUI Community'));
-
-		const url = 'https://openwebui.com';
-
-		const tab = await window.open(`${url}/prompts/create`, '_blank');
-		window.addEventListener(
-			'message',
-			(event) => {
-				if (event.origin !== url) return;
-				if (event.data === 'loaded') {
-					tab.postMessage(JSON.stringify(prompt), '*');
-				}
-			},
-			false
-		);
 	};
 
 	const toPromptDraft = (prompt: any): PromptDraft => ({
@@ -717,9 +695,6 @@
 												editHandler={() => {
 													goto(`/workspace/prompts/${prompt.id}`);
 												}}
-												shareHandler={() => {
-													shareHandler(prompt);
-												}}
 												cloneHandler={() => {
 													cloneHandler(prompt);
 												}}
@@ -809,14 +784,6 @@
 			</div>
 		{/if}
 	</div>
-
-	{#if $config?.features.enable_community_sharing}
-		<CommunityDiscover
-			href="https://openwebui.com/search?type=prompt"
-			title={$i18n.t('Discover a prompt')}
-			description={$i18n.t('Discover, download, and explore custom prompts')}
-		/>
-	{/if}
 {:else}
 	<div class="w-full h-full flex justify-center items-center">
 		<Spinner className="size-5" />

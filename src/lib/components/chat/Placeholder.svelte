@@ -12,7 +12,14 @@
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder, recentChats, refreshRecentChats } from '$lib/stores';
+	import {
+		config,
+		user,
+		selectedFolder,
+		recentChats,
+		refreshRecentChats,
+		showOpenRouterKey
+	} from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
@@ -143,7 +150,7 @@
 		);
 
 	onMount(() => {
-		refreshRecentChats(localStorage.token);
+		if (!$config?.features?.personal_chat) refreshRecentChats(localStorage.token);
 	});
 
 	// True when viewing a shared folder the current user doesn't own AND lacks write access
@@ -258,6 +265,16 @@
 				</div>
 			{/if}
 		</div>
+	{:else if $config?.features?.personal_chat}
+		{#if !$config.features.openrouter_connected}
+			<button
+				type="button"
+				on:click={() => showOpenRouterKey.set(true)}
+				class="mb-3 rounded-lg border border-base-200 px-3 py-1.5 text-sm dark:border-base-750"
+				>Add OpenRouter key</button
+			>
+		{/if}
+		{@render composer('Message')}
 	{:else}
 		<div
 			class="w-full shrink-0 text-3xl text-base-800 dark:text-base-100 text-center flex items-center gap-4"
@@ -352,7 +369,7 @@
 								</div>
 							</Tooltip>
 
-							{#if models[selectedModelIdx]?.info?.meta?.user && (!models[selectedModelIdx]?.info?.meta?.user.community || $config?.features.enable_community_sharing)}
+							{#if models[selectedModelIdx]?.info?.meta?.user && !models[selectedModelIdx]?.info?.meta?.user.community}
 								<div class="mt-0.5 text-sm font-normal text-base-400 dark:text-base-500">
 									{$i18n.t('By')}
 									{#if models[selectedModelIdx]?.info?.meta?.user.community}

@@ -257,6 +257,11 @@
 									</span>
 								</a>
 							{/if}
+							{#if $config?.features?.personal_chat && $config.features.enable_functions && $user?.role === 'admin'}
+								<a href="/admin/functions" class="min-w-fit px-1 text-base-700 dark:text-base-300"
+									>{$i18n.t('Functions')}</a
+								>
+							{/if}
 						</div>
 
 						<div class="ml-auto flex shrink-0 items-center gap-1">

@@ -1,5 +1,21 @@
 @reference "./tailwind.css";
 
+html[data-personal] {
+	--app-bg: #fff !important;
+	--app-fg: #000 !important;
+}
+
+html[data-personal].dark {
+	--app-bg: #000 !important;
+	--app-fg: #fff !important;
+	--app-base-950: #0b0b0b;
+}
+
+html[data-personal]
+	:is(img[src='/favicon.png'], img[src='/static/favicon.png'], img[src='/static/logo.png']) {
+	display: none;
+}
+
 @font-face {
 	font-family: 'Inter';
 	src: url('/assets/fonts/Inter-Variable.ttf');

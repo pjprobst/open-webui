@@ -4,9 +4,8 @@
 	import { marked } from 'marked';
 
 	import { getContext, tick } from 'svelte';
-	import dayjs from '$lib/dayjs';
 
-	import { mobile, settings, user } from '$lib/stores';
+	import { config, mobile, settings, user } from '$lib/stores';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
@@ -102,22 +101,27 @@
 		{/if} -->
 
 		<div class="flex items-center gap-2 overflow-hidden">
-			<div class="flex items-center min-w-fit">
-				<Tooltip content={$user?.role === 'admin' ? (item?.value ?? '') : ''} placement="top-start">
-					<img
-						src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${item.model.id}&lang=${$i18n.language}&v=${item.model.info?.updated_at}`}
-						alt={$i18n.t('{{modelName}} profile image', { modelName: item.label })}
-						class="flex size-4 items-center rounded-full"
-						loading="lazy"
-						on:error={(e) => {
-							// LICENSE covers this Open WebUI fallback logo.
-							// Do not alter, remove, obscure, or replace it except as LICENSE permits:
-							// https://docs.openwebui.com/license.
-							e.currentTarget.src = '/favicon.png';
-						}}
-					/>
-				</Tooltip>
-			</div>
+			{#if !$config?.features?.personal_chat}
+				<div class="flex items-center min-w-fit">
+					<Tooltip
+						content={$user?.role === 'admin' ? (item?.value ?? '') : ''}
+						placement="top-start"
+					>
+						<img
+							src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${item.model.id}&lang=${$i18n.language}&v=${item.model.info?.updated_at}`}
+							alt={$i18n.t('{{modelName}} profile image', { modelName: item.label })}
+							class="flex size-4 items-center rounded-full"
+							loading="lazy"
+							on:error={(e) => {
+								// LICENSE covers this Open WebUI fallback logo.
+								// Do not alter, remove, obscure, or replace it except as LICENSE permits:
+								// https://docs.openwebui.com/license.
+								e.currentTarget.src = '/favicon.png';
+							}}
+						/>
+					</Tooltip>
+				</div>
+			{/if}
 
 			<div class="flex min-w-0 items-center">
 				<Tooltip content={`${item.label} (${item.value})`} placement="top-start">
@@ -128,29 +132,7 @@
 			</div>
 
 			<div class="flex shrink-0 items-center gap-1.5">
-				{#if item.model.owned_by === 'ollama'}
-					{#if (item.model.ollama?.details?.parameter_size ?? '') !== ''}
-						<div class="flex items-center translate-y-[0.5px]">
-							<Tooltip
-								content={`${
-									item.model.ollama?.details?.quantization_level
-										? item.model.ollama?.details?.quantization_level + ' '
-										: ''
-								}${
-									item.model.ollama?.size
-										? `(${(item.model.ollama?.size / 1024 ** 3).toFixed(1)}GB)`
-										: ''
-								}`}
-								className="self-end"
-							>
-								<span
-									class="line-clamp-1 text-[0.6875rem] font-normal text-base-500 dark:text-base-400"
-									>{item.model.ollama?.details?.parameter_size ?? ''}</span
-								>
-							</Tooltip>
-						</div>
-					{/if}
-				{:else if item.model.provider === 'lmstudio' || item.model.provider === 'llama.cpp'}
+				{#if item.model.provider === 'lmstudio' || item.model.provider === 'llama.cpp'}
 					{@const parameterSize =
 						item.model.params_string ?? item.model.details?.parameter_size ?? ''}
 					{@const quantization =
@@ -174,17 +156,7 @@
 
 				{#if item.model.loaded}
 					<div class="flex items-center px-0.5">
-						<Tooltip
-							content={item.model.ollama?.expires_at &&
-							new Date(item.model.ollama?.expires_at * 1000) > new Date()
-								? `${$i18n.t('Unloads {{FROM_NOW}}', {
-										FROM_NOW: dayjs(item.model.ollama?.expires_at * 1000)
-											.locale($i18n.language)
-											.fromNow()
-									})}`
-								: `${$i18n.t('Loaded')}`}
-							className="self-end"
-						>
+						<Tooltip content={$i18n.t('Loaded')} className="self-end">
 							<div class=" flex items-center">
 								<span class="relative flex size-1.5">
 									<span

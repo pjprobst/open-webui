@@ -11,7 +11,6 @@
 	import Pencil from '$lib/components/icons/Pencil.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import Tags from '$lib/components/chat/Tags.svelte';
-	import Share from '$lib/components/icons/Share.svelte';
 	import ArchiveBox from '$lib/components/icons/ArchiveBox.svelte';
 	import DocumentDuplicate from '$lib/components/icons/DocumentDuplicate.svelte';
 	import Download from '$lib/components/icons/Download.svelte';
@@ -35,7 +34,6 @@
 	export let model;
 
 	export let editHandler: Function;
-	export let shareHandler: Function;
 	export let cloneHandler: Function;
 	export let exportHandler: Function;
 	export let copyLinkHandler: Function;
@@ -217,16 +215,6 @@
 					<Download />
 
 					<div class="flex items-center">{$i18n.t('Export')}</div>
-				</button>
-			{/if}
-
-			{#if writeAccess && $config?.features.enable_community_sharing}
-				<button
-					class="select-none flex h-[1.6875rem] w-full cursor-pointer items-center gap-2 rounded-xl bg-transparent px-2 text-[0.8125rem] hover:text-base-900 dark:hover:text-base-100"
-					on:click={() => runAndClose(shareHandler)}
-				>
-					<Share />
-					<div class="flex items-center">{$i18n.t('Share')}</div>
 				</button>
 			{/if}
 

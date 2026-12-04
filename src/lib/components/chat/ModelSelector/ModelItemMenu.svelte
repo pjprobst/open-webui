@@ -13,7 +13,6 @@
 	import Link from '$lib/components/icons/Link.svelte';
 	import Pencil from '$lib/components/icons/Pencil.svelte';
 	import { config, pinnedModels, settings, showSettings, user, visibleControls } from '$lib/stores';
-	import GlobeAlt from '$lib/components/icons/GlobeAlt.svelte';
 	import { isMachine } from '$lib/utils/machines';
 
 	const i18n = getContext('i18n');
@@ -33,7 +32,6 @@
 		(model?.preset || model?.info?.base_model_id
 			? model?.info?.user_id === $user?.id
 			: $user?.role === 'admin');
-	const providerSupportsDelete = (provider = '') => provider === 'llama.cpp';
 	$: showComments =
 		$config?.features?.enable_comments &&
 		$user &&
@@ -102,7 +100,7 @@
 			{/if}
 
 			{#if canEdit}
-				{#if $user?.role === 'admin' && (model?.owned_by === 'ollama' || providerSupportsDelete(model?.provider))}
+				{#if $user?.role === 'admin' && model?.info?.base_model_id}
 					<button
 						type="button"
 						class="select-none flex h-[1.6875rem] w-full items-center gap-2 rounded-xl px-2 text-[0.8125rem] hover:bg-base-50/40 dark:hover:bg-base-800/40 transition"
@@ -180,31 +178,6 @@
 
 				<div class="flex items-center">{$i18n.t('Copy Link')}</div>
 			</button>
-
-			{#if $config?.features.enable_community_sharing}
-				<hr class="border-base-50 dark:border-base-800/30 mx-1 my-0.5" />
-			{/if}
-
-			{#if $config?.features.enable_community_sharing}
-				<button
-					type="button"
-					class="select-none flex h-[1.6875rem] w-full items-center gap-2 rounded-xl px-2 text-[0.8125rem] hover:bg-base-50/40 dark:hover:bg-base-800/40 transition"
-					on:click={(e) => {
-						e.stopPropagation();
-						e.preventDefault();
-
-						window.open(
-							`https://openwebui.com/models?q=${encodeURIComponent(model?.id ?? '')}`,
-							'_blank'
-						);
-						show = false;
-					}}
-				>
-					<GlobeAlt className="size-3.5" />
-
-					<div class="flex items-center">{$i18n.t('Community Reviews')}</div>
-				</button>
-			{/if}
 		</DropdownMenu>
 	</div>
 </Dropdown>

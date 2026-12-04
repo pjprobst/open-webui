@@ -44,6 +44,12 @@ IMAGE_CAPABILITIES: tuple[ImageCapability, ...] = ('image_generation', 'image_ed
 PUBLIC_ACCESS_GRANTS = [{'principal_type': 'user', 'principal_id': '*', 'permission': 'read'}]
 
 
+def is_openrouter_image_connection(connection: dict) -> bool:
+    return connection.get('type') == 'openai' and (connection.get('url') or '').rstrip('/') == (
+        'https://openrouter.ai/api/v1'
+    )
+
+
 def get_image_model_ref(connection_id: str, model_id: str) -> str:
     return f'{connection_id}:{model_id}'
 
@@ -167,6 +173,8 @@ def get_image_connection_capabilities(connection: dict) -> dict[str, bool]:
         supported = {'image_generation': True, 'image_edit': False}
     elif connection.get('type') == 'comfyui':
         supported = {'image_generation': bool(config.get('workflow')), 'image_edit': bool(config.get('edit_workflow'))}
+    elif is_openrouter_image_connection(connection):
+        supported = {'image_generation': True, 'image_edit': False}
     else:
         supported = {'image_generation': True, 'image_edit': True}
 
@@ -183,11 +191,32 @@ async def get_openai_connection_models(request: Request, connection: dict, user:
         request, connection['url'], connection.get('key'), connection.get('config') or {}, user=user
     )
     session = await get_session()
+    openrouter = is_openrouter_image_connection(connection)
+    path = '/images/models' if openrouter else '/models'
     async with session.get(
-        url=f'{connection["url"]}/models', headers=headers, cookies=cookies, ssl=AIOHTTP_CLIENT_SESSION_SSL
+        url=f'{connection["url"].rstrip("/")}{path}',
+        headers=headers,
+        cookies=cookies,
+        ssl=AIOHTTP_CLIENT_SESSION_SSL,
+        allow_redirects=not openrouter,
     ) as r:
         await raise_for_provider_status(r)
         res = await r.json(content_type=None)
+
+    if openrouter:
+        return [
+            {
+                'id': model['id'],
+                'name': model.get('name') or model['id'],
+                'image': True,
+                'image_generation': True,
+                'image_edit': False,
+            }
+            for model in (res.get('data') or [])
+            if isinstance(model, dict)
+            and model.get('id')
+            and not ((model.get('supported_parameters') or {}).get('input_references') or {}).get('min', 0)
+        ]
 
     models = [
         {'id': model['id'], 'name': model['id']}
@@ -247,6 +276,8 @@ async def get_synced_image_models(request: Request, connection: dict, user: User
         log.warning('Could not list image models from %s: %s', connection.get('url'), e)
         return []
 
+    if not models and is_openrouter_image_connection(connection):
+        return []
     if not any('image' in model for model in models):
         return [{'id': ''}]
     return [model for model in models if model['image']]

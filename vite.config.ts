@@ -4,7 +4,7 @@ import { resolveBuildInfo } from './scripts/build-info.js';
 
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
-const backendTarget = process.env.WEBUI_BACKEND_URL || 'http://localhost:8080';
+const backendTarget = process.env.WEBUI_BACKEND_URL || 'http://localhost:47321';
 const buildInfo = resolveBuildInfo();
 
 export default defineConfig({
@@ -57,10 +57,6 @@ export default defineConfig({
 				target: backendTarget,
 				changeOrigin: true,
 				ws: true
-			},
-			'/ollama': {
-				target: backendTarget,
-				changeOrigin: true
 			},
 			'/openai': {
 				target: backendTarget,

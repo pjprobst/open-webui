@@ -51,6 +51,7 @@ from open_webui.utils.images.connections import (
     IMAGE_GENERATION_DEFAULT_MODEL_CONFIG_KEY,
     get_image_model_ref,
     get_image_models,
+    is_openrouter_image_connection,
     get_openai_connection_models,
     normalize_image_connection,
     resolve_image_model,
@@ -607,7 +608,9 @@ async def image_generations(
                 request, connection['url'], connection['key'], connection['config'], metadata, user=user
             )
 
-            url = f'{connection["url"]}/images/generations'
+            openrouter = is_openrouter_image_connection(connection)
+            path = '/images' if openrouter else '/images/generations'
+            url = f'{connection["url"].rstrip("/")}{path}'
             openai_size = form_data.size or connection_size
             # 512x512 is the stock IMAGE_SIZE, left over from DALL-E. GPT image models reject it,
             # so let them pick their own size unless the request asked for one.
@@ -627,10 +630,7 @@ async def image_generations(
                 **({'size': openai_size} if openai_size else {}),
                 **(
                     {}
-                    if re.match(
-                        IMAGE_URL_RESPONSE_MODELS_REGEX_PATTERN,
-                        model,
-                    )
+                    if re.match(IMAGE_URL_RESPONSE_MODELS_REGEX_PATTERN, model) and not openrouter
                     else {'response_format': 'b64_json'}
                 ),
                 **(connection_config.get('params') or {}),
@@ -643,6 +643,7 @@ async def image_generations(
                 headers=headers,
                 cookies=cookies,
                 ssl=AIOHTTP_CLIENT_SESSION_SSL,
+                allow_redirects=not openrouter and AIOHTTP_CLIENT_ALLOW_REDIRECTS,
             ) as r:
                 await raise_for_provider_status(r)
                 res = await r.json(content_type=None)

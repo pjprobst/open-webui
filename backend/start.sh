@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # Container entry point for Open WebUI.
-# Handles secret key generation, optional Ollama/CUDA/Playwright setup,
+# Handles secret key generation, optional CUDA/Playwright setup,
 # HuggingFace Space deployment, and launches the uvicorn server.
 
 # Default optional env vars that we test below with bash's `,,` lowercase
 # expansion. The two can't be combined inline (`${VAR:-default,,}` makes
 # the default literal `,,`), so we normalise once up front and the simple
 # `${VAR,,}` form stays safe under `set -u` everywhere else.
-: "${USE_SLIM_DOCKER:=}" "${WEB_LOADER_ENGINE:=}" "${USE_OLLAMA_DOCKER:=}" "${USE_CUDA_DOCKER:=}"
+: "${USE_SLIM_DOCKER:=}" "${WEB_LOADER_ENGINE:=}" "${USE_CUDA_DOCKER:=}"
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 cd "$SCRIPT_DIR" || exit 1
@@ -28,8 +28,8 @@ fi
 
 KEY_FILE="${WEBUI_SECRET_KEY_FILE:-.webui_secret_key}"
 WEBUI_SECRET_KEY_LENGTH="${WEBUI_SECRET_KEY_LENGTH:-24}"
-PORT="${PORT:-8080}"
-HOST="${HOST:-0.0.0.0}"
+PORT="${PORT:-47321}"
+HOST="${HOST:-127.0.0.1}"
 
 if [[ -z "${WEBUI_SECRET_KEY:-}" && -z "${WEBUI_JWT_SECRET_KEY:-}" ]]; then
   echo "No WEBUI_SECRET_KEY environment variable set, loading from file."
@@ -47,13 +47,6 @@ if [[ -z "${WEBUI_SECRET_KEY:-}" && -z "${WEBUI_JWT_SECRET_KEY:-}" ]]; then
   WEBUI_SECRET_KEY=$(cat "$KEY_FILE")
 fi
 
-# Ollama (bundled docker image)
-
-if [[ "${USE_OLLAMA_DOCKER,,}" == "true" ]]; then
-  echo "Starting bundled ollama serve..."
-  ollama serve &
-fi
-
 # Cuda library paths
 
 if [[ "${USE_CUDA_DOCKER,,}" == "true" ]]; then
@@ -65,28 +58,6 @@ fi
 
 if [[ -n "${SPACE_ID:-}" ]]; then
   echo "Configuring for HuggingFace Space deployment..."
-
-  if [[ -n "${ADMIN_USER_EMAIL:-}" && -n "${ADMIN_USER_PASSWORD:-}" ]]; then
-    echo "Creating admin user for Space..."
-    WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-}" \
-      uvicorn open_webui.main:app --host "$HOST" --port "$PORT" --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" --ws-per-message-deflate "${UVICORN_WS_PER_MESSAGE_DEFLATE:-true}" &
-    webui_pid=$!
-
-    echo "Waiting for server to become healthy..."
-    until curl -sf "http://localhost:${PORT}/health" > /dev/null 2>&1; do
-      sleep 1
-    done
-
-    echo "Registering admin user..."
-    curl -sS -X POST "http://localhost:${PORT}/api/v1/auths/signup" \
-      -H "Accept: application/json" \
-      -H "Content-Type: application/json" \
-      -d "{\"email\": \"${ADMIN_USER_EMAIL}\", \"password\": \"${ADMIN_USER_PASSWORD}\", \"name\": \"Admin\"}"
-
-    echo "Restarting server..."
-    kill "$webui_pid"
-    wait "$webui_pid" 2>/dev/null || true
-  fi
 
   export WEBUI_URL="${SPACE_HOST}"
 fi

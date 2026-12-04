@@ -5,7 +5,6 @@ import datetime
 import logging
 import re
 import time
-import urllib
 import uuid
 from ssl import CERT_NONE, CERT_REQUIRED, PROTOCOL_TLS
 
@@ -24,19 +23,14 @@ from open_webui.config import (
 from open_webui.constants import ERROR_MESSAGES
 from open_webui.env import (
     AIOHTTP_CLIENT_SESSION_SSL,
-    ENABLE_INITIAL_ADMIN_SIGNUP,
     ENABLE_OAUTH_TOKEN_EXCHANGE,
     OAUTH_TOKEN_EXCHANGE_RATE_LIMIT,
     OAUTH_TOKEN_EXCHANGE_RATE_LIMIT_WINDOW,
     OAUTH_TOKEN_EXCHANGE_TRUSTED_CLIENT_IDS,
-    WEBUI_AUTH,
     WEBUI_AUTH_COOKIE_SAME_SITE,
     WEBUI_AUTH_COOKIE_SECURE,
     WEBUI_AUTH_SIGNOUT_REDIRECT_URL,
     WEBUI_AUTH_TRUSTED_EMAIL_HEADER,
-    WEBUI_AUTH_TRUSTED_GROUPS_HEADER,
-    WEBUI_AUTH_TRUSTED_NAME_HEADER,
-    WEBUI_AUTH_TRUSTED_ROLE_HEADER,
 )
 from open_webui.events import EVENTS, publish_event
 from open_webui.internal.db import get_async_session
@@ -47,9 +41,7 @@ from open_webui.models.auths import (
     Auths,
     LdapForm,
     SessionUserInfoResponse,
-    SigninForm,
     SigninResult,
-    SignupForm,
     UpdatePasswordForm,
 )
 from open_webui.models.config import Config
@@ -84,7 +76,6 @@ from open_webui.utils.mfa import MFA_CONFIG_KEYS, MfaConfigForm, get_mfa_config,
 from open_webui.utils.misc import parse_duration, validate_email_format
 from open_webui.utils.rate_limit import RateLimiter
 from pydantic import BaseModel, Field, StrictStr, field_validator
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from open_webui.routers import sessions
@@ -94,9 +85,6 @@ router.include_router(sessions.router, prefix='/sessions')
 
 log = logging.getLogger(__name__)
 
-# Let patience meet those who stumble at the gate,
-# and let those within rest safely through the night.
-signin_rate_limiter = RateLimiter(limit=5 * 3, window=60 * 3)
 # Best-effort throttle only: there is no caller identity before the provider answers,
 # and deployments may derive request.client from proxy headers.
 token_exchange_rate_limiter = (
@@ -124,7 +112,6 @@ ADMIN_CONFIG_KEYS = {
     'DEFAULT_INTERFACE_SETTINGS': 'ui.default_interface_settings',
     'I18N': 'ui.i18n',
     'JWT_EXPIRES_IN': 'auth.jwt_expiry',
-    'ENABLE_COMMUNITY_SHARING': 'ui.enable_community_sharing',
     'ENABLE_MESSAGE_RATING': 'ui.enable_message_rating',
     'ENABLE_FOLDERS': 'folders.enable',
     'FOLDER_MAX_FILE_COUNT': 'folders.max_file_count',
@@ -659,140 +646,6 @@ async def ldap_auth(
         raise HTTPException(400, detail='LDAP authentication failed.')
 
 
-# Sign In
-
-
-@router.post('/signin', response_model=SigninResult)
-async def signin(
-    request: Request,
-    response: Response,
-    form_data: SigninForm,
-    db: AsyncSession = Depends(get_async_session),
-):
-    if not ENABLE_PASSWORD_AUTH:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=ERROR_MESSAGES.ACTION_PROHIBITED,
-        )
-
-    auth_source = 'password'
-    auth = None
-
-    if WEBUI_AUTH_TRUSTED_EMAIL_HEADER:
-        auth_source = 'trusted_header'
-        if WEBUI_AUTH_TRUSTED_EMAIL_HEADER not in request.headers:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ERROR_MESSAGES.INVALID_TRUSTED_HEADER)
-
-        email = request.headers[WEBUI_AUTH_TRUSTED_EMAIL_HEADER].lower()
-        name = email
-
-        if WEBUI_AUTH_TRUSTED_NAME_HEADER:
-            name = request.headers.get(WEBUI_AUTH_TRUSTED_NAME_HEADER, email)
-            try:
-                name = urllib.parse.unquote(name, encoding='utf-8')
-            except Exception as e:
-                pass
-
-        if not await Users.get_user_by_email(email.lower(), db=db):
-            try:
-                await signup_handler(
-                    request,
-                    email,
-                    str(uuid.uuid4()),
-                    name,
-                    db=db,
-                    source='trusted_header',
-                )
-            except IntegrityError:
-                if not await Users.get_user_by_email(email.lower(), db=db):
-                    raise
-
-        user = await Auths.authenticate_user_by_email(email, db=db)
-        if user:
-            if WEBUI_AUTH_TRUSTED_GROUPS_HEADER:
-                group_names = request.headers.get(WEBUI_AUTH_TRUSTED_GROUPS_HEADER, '').split(',')
-                group_names = [name.strip() for name in group_names if name.strip()]
-
-                if group_names:
-                    await Groups.sync_groups_by_group_names(user.id, group_names, db=db)
-
-            if WEBUI_AUTH_TRUSTED_ROLE_HEADER:
-                trusted_role = request.headers.get(WEBUI_AUTH_TRUSTED_ROLE_HEADER, '').lower().strip()
-                if trusted_role in {'admin', 'user', 'pending'}:
-                    if user.role != trusted_role:
-                        updated_user = await Users.update_user_role_by_id(user.id, trusted_role, db=db)
-                        if updated_user:
-                            user = updated_user
-                            await publish_event(
-                                request,
-                                EVENTS.USER_ROLE_UPDATED,
-                                actor=updated_user,
-                                subject_id=updated_user.id,
-                                source='trusted_header',
-                                data={'role': updated_user.role},
-                            )
-                elif trusted_role:
-                    log.warning(f'Ignoring invalid trusted role header value: {trusted_role}')
-
-    elif WEBUI_AUTH == False:
-        auth_source = 'system'
-        admin_email = 'admin@localhost'
-        admin_password = 'admin'
-
-        if await Users.get_user_by_email(admin_email.lower(), db=db):
-            authenticated = await Auths.authenticate_user(
-                admin_email.lower(),
-                lambda pw: verify_password(admin_password, pw),
-                db=db,
-            )
-            user, auth = authenticated if authenticated else (None, None)
-        else:
-            if await Users.has_users(db=db):
-                raise HTTPException(400, detail=ERROR_MESSAGES.EXISTING_USERS)
-
-            await signup_handler(
-                request,
-                admin_email,
-                admin_password,
-                'User',
-                db=db,
-                source='system',
-            )
-
-            authenticated = await Auths.authenticate_user(
-                admin_email.lower(),
-                lambda pw: verify_password(admin_password, pw),
-                db=db,
-            )
-            user, auth = authenticated if authenticated else (None, None)
-    else:
-        if await signin_rate_limiter.is_limited(request.app.state.redis, form_data.email.lower()):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=ERROR_MESSAGES.RATE_LIMIT_EXCEEDED,
-            )
-
-        if (await get_mfa_config()).ENABLE_MFA:
-            existing = await Users.get_user_by_email(form_data.email.lower(), db=db)
-            if existing:
-                await limit_account(existing.id, 'password')
-
-        authenticated = await Auths.authenticate_user(
-            form_data.email.lower(),
-            lambda pw: verify_password(form_data.password, pw),
-            db=db,
-        )
-        user, auth = authenticated if authenticated else (None, None)
-
-    if user:
-        return await create_signin_response(request, user, db, response, set_cookie=True, source=auth_source, auth=auth)
-    else:
-        raise HTTPException(400, detail=ERROR_MESSAGES.INVALID_CRED)
-
-
-# Sign Up
-
-
 async def signup_handler(
     request: Request,
     email: str,
@@ -804,8 +657,7 @@ async def signup_handler(
     source: str = 'api',
 ) -> UserModel:
     """
-    Core user-creation logic shared by the signup endpoint and
-    trusted-header / no-auth auto-registration flows.
+    Provision the local owner using the normal user and access records.
 
     Returns the newly created UserModel.
     Raises HTTPException on failure.
@@ -849,62 +701,6 @@ async def signup_handler(
     )
 
     return user
-
-
-@router.post('/signup', response_model=SigninResult)
-async def signup(
-    request: Request,
-    response: Response,
-    form_data: SignupForm,
-    db: AsyncSession = Depends(get_async_session),
-):
-    has_users = await Users.has_users(db=db)
-
-    if WEBUI_AUTH:
-        if has_users:
-            if not await Config.get('ui.enable_signup') or not await Config.get('ui.enable_login_form'):
-                raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
-        # Don't gate the first admin on ENABLE_SIGNUP: it auto-disables and can persist stale across a DB reset.
-        elif not await Config.get('ui.enable_login_form') and not ENABLE_INITIAL_ADMIN_SIGNUP:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
-    else:
-        if has_users:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
-
-    if not validate_email_format(form_data.email.lower()):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ERROR_MESSAGES.INVALID_EMAIL_FORMAT)
-
-    if await Users.get_user_by_email(form_data.email.lower(), db=db):
-        raise HTTPException(400, detail=ERROR_MESSAGES.EMAIL_TAKEN)
-
-    try:
-        try:
-            validate_password(form_data.password)
-        except Exception as e:
-            raise HTTPException(400, detail=str(e))
-
-        user = await signup_handler(
-            request,
-            form_data.email,
-            form_data.password,
-            form_data.name,
-            form_data.profile_image_url,
-            db=db,
-        )
-        await publish_event(
-            request,
-            EVENTS.AUTH_SIGNUP,
-            actor=user,
-            subject_id=user.id,
-            subject_type='user',
-            data={'email': user.email},
-        )
-        return await create_signin_response(request, user, db, response, set_cookie=True, source='password')
-    except HTTPException:
-        raise
-    except Exception as err:
-        log.error(f'Signup error: {str(err)}')
-        raise HTTPException(500, detail='An internal error occurred during signup.')
 
 
 @router.post('/signout')
@@ -1181,7 +977,6 @@ class AdminConfig(MfaConfigForm):
     DEFAULT_INTERFACE_SETTINGS: dict | None = None
     I18N: dict[str, dict[str, StrictStr]] | None = None
     JWT_EXPIRES_IN: str
-    ENABLE_COMMUNITY_SHARING: bool
     ENABLE_MESSAGE_RATING: bool
     ENABLE_FOLDERS: bool
     FOLDER_MAX_FILE_COUNT: int | str | None = None

@@ -55,7 +55,6 @@
 		BANNERS: banners
 	};
 	$: settingLabels = {
-		ENABLE_COMMUNITY_SHARING: $i18n.t('settings.admin.general.communitySharing.label'),
 		ENABLE_MESSAGE_RATING: $i18n.t('settings.admin.general.messageRating.label'),
 		ENABLE_FOLDERS: $i18n.t('settings.admin.general.folders.label'),
 		FOLDER_MAX_FILE_COUNT: $i18n.t('settings.admin.general.folderMaxFileCount.label'),
@@ -324,16 +323,6 @@
 			</AdminSettingSection>
 
 			<AdminSettingSection title={$i18n.t('settings.admin.general.sections.features.title')}>
-				<AdminSettingRow
-					label={$i18n.t('settings.admin.general.communitySharing.label')}
-					description={$i18n.t('settings.admin.general.communitySharing.description')}
-					let:labelId
-				>
-					<!-- LICENSE covers this Open WebUI Community wordmark.
-					Do not alter, remove, obscure, or replace it except as LICENSE permits:
-					https://docs.openwebui.com/license. -->
-					<Switch bind:state={adminConfig.ENABLE_COMMUNITY_SHARING} ariaLabelledbyId={labelId} />
-				</AdminSettingRow>
 				<AdminSettingRow
 					label={$i18n.t('settings.admin.general.messageRating.label')}
 					description={$i18n.t('settings.admin.general.messageRating.description')}

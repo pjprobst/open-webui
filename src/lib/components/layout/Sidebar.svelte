@@ -18,6 +18,8 @@
 		showSidebar,
 		showTabs,
 		showSearch,
+		showOpenRouterKey,
+		showSettings,
 		mobile,
 		pinnedChats,
 		pinnedNotes,
@@ -96,6 +98,8 @@
 	import InboxBadge from './InboxBadge.svelte';
 	import { inboxCount } from '$lib/stores/inbox';
 	import UserMenu from './Sidebar/UserMenu.svelte';
+	import SettingsIcon from '$lib/components/icons/Settings.svelte';
+	import KeyIcon from './Sidebar/icons/Key.svelte';
 	import ChatItem from './Sidebar/ChatItem.svelte';
 	import Spinner from '../common/Spinner.svelte';
 	import Loader from '../common/Loader.svelte';
@@ -341,7 +345,11 @@
 		folderRegistry[folder.id]?.setFolderItems?.(false, false);
 	};
 
-	$: pinnedItems = $settings?.pinnedMenuItems ?? DEFAULT_PINNED_ITEMS;
+	$: pinnedItems =
+		$settings?.pinnedMenuItems ??
+		($config?.features?.personal_chat
+			? ['workspace', 'notes', 'calendar', 'automations']
+			: DEFAULT_PINNED_ITEMS);
 
 	$: isMenuItemVisible = (id) => {
 		switch (id) {
@@ -1231,16 +1239,7 @@
 							<div
 								class="self-center relative flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 							>
-								<!-- LICENSE covers this Open WebUI sidebar logo.
-							Do not alter, remove, obscure, or replace it except as LICENSE permits:
-							https://docs.openwebui.com/license. -->
-								<img
-									src="{WEBUI_BASE_URL}/static/favicon.png"
-									class="sidebar-new-chat-icon size-5 rounded-full group-hover:hidden"
-									alt=""
-								/>
-
-								<Sidebar className="size-4 hidden group-hover:flex" />
+								<Sidebar className="size-4" />
 								<InboxBadge className="-top-0.5 -translate-x-0.5 text-[0.5625rem]" />
 							</div>
 						</button>
@@ -1336,7 +1335,14 @@
 			<div>
 				<div>
 					<div class=" flex justify-center items-center">
-						{#if $user !== undefined && $user !== null}
+						{#if $config?.features?.personal_chat}
+							<button
+								type="button"
+								aria-label="Settings"
+								class="flex size-8.5 items-center justify-center"
+								on:click={() => showSettings.set(true)}><SettingsIcon className="size-4" /></button
+							>
+						{:else if $user !== undefined && $user !== null}
 							<UserMenu role={$user?.role} profile={$config?.features?.enable_user_status ?? true}>
 								<button
 									type="button"
@@ -1413,28 +1419,12 @@
 						aria-label={$i18n.t('New Chat')}
 						on:click={newChatHandler}
 					>
-						<!-- LICENSE covers this Open WebUI sidebar logo.
-					Do not alter, remove, obscure, or replace it except as LICENSE permits:
-					https://docs.openwebui.com/license. -->
-						<img
-							crossorigin="anonymous"
-							src="{WEBUI_BASE_URL}/static/favicon.png"
-							class="sidebar-new-chat-icon size-5 rounded-full"
-							alt=""
-						/>
+						<EditPencilIcon className="size-4" strokeWidth="1.5" />
 					</a>
 
-					<a href="/" class="flex min-w-0 flex-1 px-0.5" on:click={newChatHandler}>
-						<!-- LICENSE covers this Open WebUI sidebar name.
-					Do not alter, remove, obscure, or replace it except as LICENSE permits:
-					https://docs.openwebui.com/license. -->
-						<div
-							id="sidebar-webui-name"
-							class=" self-center truncate font-normal text-base-700 dark:text-base-200"
-						>
-							{$WEBUI_NAME}
-						</div>
-					</a>
+					<div class="flex min-w-0 flex-1 items-center px-0.5 text-base-700 dark:text-base-200">
+						{$config?.features?.personal_chat ? $i18n.t('Chats') : $WEBUI_NAME}
+					</div>
 					<div class="flex shrink-0 items-center gap-px">
 						{#if $config?.features?.enable_notifications}<InboxButton
 								onClose={() => inboxHost.close()}
@@ -1920,7 +1910,7 @@
 												}
 											}
 										}}
-										name={$i18n.t('Pinned')}
+										name={$config?.features?.personal_chat ? 'Bookmarks' : $i18n.t('Pinned')}
 									>
 										<div
 											class="ml-3 pl-1 mt-[0.0625rem] flex flex-col overflow-y-auto scrollbar-hidden border-s border-base-100 dark:border-base-900 text-base-700 dark:text-base-300"
@@ -2114,7 +2104,23 @@
 						class=" sidebar-bg-gradient-to-t bg-linear-to-t from-base-50 dark:from-base-950 to-transparent from-50% pointer-events-none absolute inset-0 -z-10 -mt-6"
 					></div>
 					<div class="flex flex-col">
-						{#if $user !== undefined && $user !== null}
+						{#if $config?.features?.personal_chat}
+							<div class="flex items-center justify-between gap-1 px-1 py-1">
+								<button
+									type="button"
+									class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-base-100 dark:hover:bg-base-900"
+									on:click={() => showOpenRouterKey.set(true)}
+									><KeyIcon className="size-4" /> OpenRouter key</button
+								>
+								<button
+									type="button"
+									aria-label="Settings"
+									class="rounded-lg p-1.5 hover:bg-base-100 dark:hover:bg-base-900"
+									on:click={() => showSettings.set(true)}
+									><SettingsIcon className="size-4" /></button
+								>
+							</div>
+						{:else if $user !== undefined && $user !== null}
 							<UserMenu
 								role={$user?.role}
 								profile={$config?.features?.enable_user_status ?? true}

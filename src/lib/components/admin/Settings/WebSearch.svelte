@@ -19,7 +19,6 @@
 	export let saveHandler: Function;
 
 	let webSearchEngines = [
-		'ollama_cloud',
 		'perplexity_search',
 		'searxng',
 		'yacy',
@@ -70,7 +69,6 @@
 			'settings.admin.web.webSearchConfirmationContent.label'
 		),
 		WEB_SEARCH_ENGINE: $i18n.t('settings.admin.web.webSearchEngine.label'),
-		OLLAMA_CLOUD_WEB_SEARCH_API_KEY: $i18n.t('settings.admin.web.ollamaCloudApiKey.label'),
 		PERPLEXITY_SEARCH_API_URL: $i18n.t('settings.admin.web.perplexitySearchApiUrl.label'),
 		PERPLEXITY_API_KEY: $i18n.t('settings.admin.web.perplexityApiKey.label'),
 		SEARXNG_QUERY_URL: $i18n.t('settings.admin.web.searxngQueryUrl.label'),
@@ -151,7 +149,6 @@
 		YOUTUBE_LOADER_PROXY_URL: $i18n.t('settings.admin.web.youtubeProxyUrl.label')
 	};
 	const sensitiveKeys = [
-		'OLLAMA_CLOUD_WEB_SEARCH_API_KEY',
 		'PERPLEXITY_API_KEY',
 		'YACY_PASSWORD',
 		'GOOGLE_PSE_API_KEY',
@@ -366,25 +363,7 @@
 				{/if}
 
 				{#if webConfig.ENABLE_WEB_SEARCH && webConfig.WEB_SEARCH_ENGINE !== ''}
-					{#if webConfig.WEB_SEARCH_ENGINE === 'ollama_cloud'}
-						<div class="mb-2.5 flex w-full flex-col">
-							<div>
-								<div class=" self-center text-xs text-base-600 dark:text-base-400 mb-1">
-									{$i18n.t('settings.admin.web.ollamaCloudApiKey.label')}
-								</div>
-
-								<div class="flex w-full">
-									<div class="flex-1">
-										<SensitiveInput
-											variant="settings"
-											placeholder={$i18n.t('Enter Ollama Cloud API Key')}
-											bind:value={webConfig.OLLAMA_CLOUD_WEB_SEARCH_API_KEY}
-										/>
-									</div>
-								</div>
-							</div>
-						</div>
-					{:else if webConfig.WEB_SEARCH_ENGINE === 'perplexity_search'}
+					{#if webConfig.WEB_SEARCH_ENGINE === 'perplexity_search'}
 						<div class="mb-2.5 flex w-full flex-col">
 							<div>
 								<label

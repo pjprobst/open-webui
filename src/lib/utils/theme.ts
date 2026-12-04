@@ -6,7 +6,7 @@ export type ThemeColors = Partial<Record<Mode, { bg: string; fg: string }>>;
 // What the default greys are mixed from (see `--app-bg` / `--app-fg` in tailwind.css).
 export const DEFAULT_THEME_COLORS: Record<Mode, { bg: string; fg: string }> = {
 	light: { bg: '#ffffff', fg: '#000000' },
-	dark: { bg: '#171717', fg: '#ffffff' }
+	dark: { bg: '#000000', fg: '#ffffff' }
 };
 
 export function getThemeColors(): ThemeColors {
@@ -40,6 +40,7 @@ export function applyThemeColors(): void {
 }
 
 export function setTheme(value: string): void {
+	if (value === 'her' && document.documentElement.hasAttribute('data-personal')) value = 'system';
 	localStorage.setItem('theme', value);
 	theme.set(value);
 	const dark =
@@ -51,7 +52,7 @@ export function setTheme(value: string): void {
 	root.classList.add(dark ? 'dark' : 'light');
 	document
 		.querySelector('meta[name="theme-color"]')
-		?.setAttribute('content', value === 'her' ? '#983724' : dark ? '#171717' : '#ffffff');
+		?.setAttribute('content', value === 'her' ? '#983724' : dark ? '#000000' : '#ffffff');
 	applyThemeColors();
 	window.applyTheme?.();
 }

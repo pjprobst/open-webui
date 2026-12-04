@@ -4,7 +4,6 @@
 	const i18n = getContext<any>('i18n');
 
 	import { verifyOpenAIConnection } from '$lib/apis/openai';
-	import { verifyOllamaConnection } from '$lib/apis/ollama';
 
 	import Modal from '$lib/components/common/Modal.svelte';
 	import Plus from '$lib/components/icons/Plus.svelte';
@@ -25,8 +24,6 @@
 
 	export let show = false;
 	export let edit = false;
-
-	export let ollama = false;
 
 	export let connection: any = null;
 
@@ -66,42 +63,6 @@
 			.map((param) => param.trim())
 			.filter(Boolean);
 
-	const verifyOllamaHandler = async () => {
-		// remove trailing slash from url
-		url = url.replace(/\/$/, '');
-
-		let _headers = null;
-
-		if (headers) {
-			try {
-				_headers = JSON.parse(headers);
-				if (typeof _headers !== 'object' || Array.isArray(_headers)) {
-					_headers = null;
-					throw new Error('Headers must be a valid JSON object');
-				}
-				headers = JSON.stringify(_headers, null, 2);
-			} catch (error) {
-				toast.error($i18n.t('Headers must be a valid JSON object'));
-				return;
-			}
-		}
-
-		const res = await verifyOllamaConnection(localStorage.token, {
-			url,
-			key,
-			config: {
-				auth_type,
-				...(_headers ? { headers: _headers } : {})
-			}
-		}).catch((error) => {
-			toast.error(`${error}`);
-		});
-
-		if (res) {
-			toast.success($i18n.t('Server connection verified'));
-		}
-	};
-
 	const verifyOpenAIHandler = async () => {
 		availableModelIds = [];
 		// remove trailing slash from url
@@ -128,7 +89,7 @@
 			key,
 			config: {
 				auth_type,
-				...(!ollama ? { forward_cookies: forwardCookies } : {}),
+				forward_cookies: forwardCookies,
 				...(provider ? { provider } : {}),
 				...(azure ? { azure: true } : {}),
 				api_version: apiVersion,
@@ -153,14 +114,6 @@
 		}
 	};
 
-	const verifyHandler = () => {
-		if (ollama) {
-			verifyOllamaHandler();
-		} else {
-			verifyOpenAIHandler();
-		}
-	};
-
 	const addModelHandler = () => {
 		const newModelId = modelId.trim();
 
@@ -180,7 +133,7 @@
 	const submitHandler = async () => {
 		loading = true;
 
-		if (!ollama && !url) {
+		if (!url) {
 			loading = false;
 			toast.error($i18n.t('URL is required'));
 			return;
@@ -237,11 +190,11 @@
 				model_ids: modelIds,
 				connection_type: connectionType,
 				auth_type,
-				...(!ollama ? { forward_cookies: forwardCookies } : {}),
+				forward_cookies: forwardCookies,
 				headers: headers ? JSON.parse(headers) : undefined,
 				passthrough_params: parsePassthroughParams(passthroughParams),
 				...(provider ? { provider } : {}),
-				...(!ollama && azure ? { azure: true } : {}),
+				...(azure ? { azure: true } : {}),
 				...(azure ? { api_version: apiVersion } : {}),
 				...(apiType ? { api_type: apiType } : {})
 			}
@@ -289,14 +242,10 @@
 				: (connection.config?.passthrough_params ?? '');
 			modelIds = [...new Set(connection.config?.model_ids ?? [])];
 
-			if (ollama) {
-				connectionType = connection.config?.connection_type ?? 'local';
-			} else {
-				connectionType = connection.config?.connection_type ?? 'external';
-				provider = connection.config?.provider ?? (connection.config?.azure ? 'azure' : '');
-				apiVersion = connection.config?.api_version ?? '';
-				apiType = connection.config?.api_type ?? '';
-			}
+			connectionType = connection.config?.connection_type ?? 'external';
+			provider = connection.config?.provider ?? (connection.config?.azure ? 'azure' : '');
+			apiVersion = connection.config?.api_version ?? '';
+			apiType = connection.config?.api_type ?? '';
 		}
 	};
 
@@ -305,7 +254,7 @@
 	}
 
 	const handleUrlInput = () => {
-		if (!ollama && url.includes('api.openai.com')) {
+		if (url.includes('api.openai.com')) {
 			apiType = 'responses';
 		}
 	};
@@ -395,21 +344,19 @@
 										on:input={handleUrlInput}
 										placeholder={$i18n.t('API Base URL')}
 										autocomplete="off"
-										list={ollama ? undefined : 'suggestions'}
+										list="suggestions"
 										required
 									/>
 
-									{#if !ollama}
-										<datalist id="suggestions">
-											<option value="https://api.openai.com/v1" />
-											<option value="https://api.anthropic.com/v1" />
-											<option value="https://generativelanguage.googleapis.com/v1beta/openai" />
-											<option value="https://api.mistral.ai/v1" />
-											<option value="https://api.groq.com/openai/v1" />
-											<option value="https://openrouter.ai/api/v1" />
-											<option value="https://api.x.ai/v1" />
-										</datalist>
-									{/if}
+									<datalist id="suggestions">
+										<option value="https://api.openai.com/v1" />
+										<option value="https://api.anthropic.com/v1" />
+										<option value="https://generativelanguage.googleapis.com/v1beta/openai" />
+										<option value="https://api.mistral.ai/v1" />
+										<option value="https://api.groq.com/openai/v1" />
+										<option value="https://openrouter.ai/api/v1" />
+										<option value="https://api.x.ai/v1" />
+									</datalist>
 								</div>
 							</div>
 
@@ -417,7 +364,7 @@
 								<button
 									class="self-center p-1 bg-transparent hover:bg-base-100 dark:hover:bg-base-850 rounded-lg transition"
 									on:click={() => {
-										verifyHandler();
+										verifyOpenAIHandler();
 									}}
 									type="button"
 									aria-label={$i18n.t('Verify Connection')}
@@ -464,12 +411,10 @@
 											<option value="none">{$i18n.t('None')}</option>
 											<option value="bearer">{$i18n.t('Bearer')}</option>
 
-											{#if !ollama}
-												<option value="session">{$i18n.t('Session')}</option>
-												<option value="system_oauth">{$i18n.t('OAuth')}</option>
-												<option value="microsoft_entra_id">{$i18n.t('Entra ID')}</option>
-												<option value="aws_sigv4">{$i18n.t('AWS SigV4')}</option>
-											{/if}
+											<option value="session">{$i18n.t('Session')}</option>
+											<option value="system_oauth">{$i18n.t('OAuth')}</option>
+											<option value="microsoft_entra_id">{$i18n.t('Entra ID')}</option>
+											<option value="aws_sigv4">{$i18n.t('AWS SigV4')}</option>
 										</select>
 									</div>
 
@@ -506,32 +451,30 @@
 							</div>
 						</div>
 
-						{#if !ollama}
-							<div class="flex flex-row justify-between items-center w-full mt-1">
-								<label
-									for="api-type-toggle"
-									class={`mb-0.5 text-xs text-base-500
+						<div class="flex flex-row justify-between items-center w-full mt-1">
+							<label
+								for="api-type-toggle"
+								class={`mb-0.5 text-xs text-base-500
 							`}>{$i18n.t('API Type')}</label
-								>
+							>
 
-								<div>
-									<button
-										on:click={() => {
-											apiType = apiType === 'responses' ? '' : 'responses';
-										}}
-										type="button"
-										id="api-type-toggle"
-										class=" text-xs text-base-700 dark:text-base-300"
-									>
-										{#if apiType === 'responses'}
-											{$i18n.t('Responses')}
-										{:else}
-											{$i18n.t('Chat Completions')}
-										{/if}
-									</button>
-								</div>
+							<div>
+								<button
+									on:click={() => {
+										apiType = apiType === 'responses' ? '' : 'responses';
+									}}
+									type="button"
+									id="api-type-toggle"
+									class=" text-xs text-base-700 dark:text-base-300"
+								>
+									{#if apiType === 'responses'}
+										{$i18n.t('Responses')}
+									{:else}
+										{$i18n.t('Chat Completions')}
+									{/if}
+								</button>
 							</div>
-						{/if}
+						</div>
 
 						<div class="flex items-center justify-between">
 							<button
@@ -556,23 +499,21 @@
 						</div>
 
 						{#if showAdvanced}
-							{#if !ollama}
-								<div class="flex items-center justify-between gap-3 mt-2">
-									<div>
-										<label for="forward-cookies" class="text-xs text-base-500">
-											{$i18n.t('Forward cookies')}
-										</label>
-										<p class="text-xs text-base-500">
-											{$i18n.t('Forward cookies from your Open WebUI request to this server.')}
-										</p>
-									</div>
-									<Switch
-										id="forward-cookies"
-										ariaLabel={$i18n.t('Forward cookies')}
-										bind:state={forwardCookies}
-									/>
+							<div class="flex items-center justify-between gap-3 mt-2">
+								<div>
+									<label for="forward-cookies" class="text-xs text-base-500">
+										{$i18n.t('Forward cookies')}
+									</label>
+									<p class="text-xs text-base-500">
+										{$i18n.t('Forward cookies from your Open WebUI request to this server.')}
+									</p>
 								</div>
-							{/if}
+								<Switch
+									id="forward-cookies"
+									ariaLabel={$i18n.t('Forward cookies')}
+									bind:state={forwardCookies}
+								/>
+							</div>
 
 							<div class="flex gap-2 mt-2">
 								<div class="flex flex-col w-full">
@@ -600,34 +541,32 @@
 								</div>
 							</div>
 
-							{#if !ollama}
-								<div class="flex gap-2 mt-2">
-									<div class="flex flex-col w-full">
-										<label
-											for="allowed-passthrough-params-input"
-											class={`mb-0.5 text-xs text-base-500
+							<div class="flex gap-2 mt-2">
+								<div class="flex flex-col w-full">
+									<label
+										for="allowed-passthrough-params-input"
+										class={`mb-0.5 text-xs text-base-500
 								`}>{$i18n.t('Passthrough params')}</label
-										>
+									>
 
-										<div class="flex-1">
-											<Tooltip
-												content={$i18n.t(
-													'Comma-separated top-level request parameters this upstream may receive without translation. Use * to allow all captured passthrough params.'
-												)}
-											>
-												<input
-													class={`w-full text-sm ${inputClass}`}
-													type="text"
-													id="allowed-passthrough-params-input"
-													bind:value={passthroughParams}
-													placeholder={$i18n.t('thinking, output_config')}
-													autocomplete="off"
-												/>
-											</Tooltip>
-										</div>
+									<div class="flex-1">
+										<Tooltip
+											content={$i18n.t(
+												'Comma-separated top-level request parameters this upstream may receive without translation. Use * to allow all captured passthrough params.'
+											)}
+										>
+											<input
+												class={`w-full text-sm ${inputClass}`}
+												type="text"
+												id="allowed-passthrough-params-input"
+												bind:value={passthroughParams}
+												placeholder={$i18n.t('thinking, output_config')}
+												autocomplete="off"
+											/>
+										</Tooltip>
 									</div>
 								</div>
-							{/if}
+							</div>
 
 							<div class="flex gap-2 mt-2">
 								<div class="flex flex-col w-full">
@@ -656,31 +595,29 @@
 								</div>
 							</div>
 
-							{#if !ollama}
-								<div class="flex flex-row justify-between items-center w-full mt-2">
-									<label
-										for="provider-select"
-										class={`mb-0.5 text-xs text-base-500
+							<div class="flex flex-row justify-between items-center w-full mt-2">
+								<label
+									for="provider-select"
+									class={`mb-0.5 text-xs text-base-500
 								`}>{$i18n.t('Provider')}</label
-									>
+								>
 
-									<div>
-										<select
-											id="provider-select"
-											bind:value={provider}
-											class="text-xs text-base-700 dark:text-base-300 bg-transparent pr-5 outline-hidden"
-										>
-											<option value="">{$i18n.t('Default')}</option>
-											<option value="azure">{$i18n.t('Azure OpenAI')}</option>
-											<option value="llama.cpp">{$i18n.t('llama.cpp')}</option>
-											<option value="lmstudio">{$i18n.t('LM Studio')}</option>
-											<option value="litellm">{$i18n.t('LiteLLM')}</option>
-											<option value="vllm">{$i18n.t('vLLM')}</option>
-											<option value="openrouter">{$i18n.t('OpenRouter')}</option>
-										</select>
-									</div>
+								<div>
+									<select
+										id="provider-select"
+										bind:value={provider}
+										class="text-xs text-base-700 dark:text-base-300 bg-transparent pr-5 outline-hidden"
+									>
+										<option value="">{$i18n.t('Default')}</option>
+										<option value="azure">{$i18n.t('Azure OpenAI')}</option>
+										<option value="llama.cpp">{$i18n.t('llama.cpp')}</option>
+										<option value="lmstudio">{$i18n.t('LM Studio')}</option>
+										<option value="litellm">{$i18n.t('LiteLLM')}</option>
+										<option value="vllm">{$i18n.t('vLLM')}</option>
+										<option value="openrouter">{$i18n.t('OpenRouter')}</option>
+									</select>
 								</div>
-							{/if}
+							</div>
 
 							{#if azure}
 								<div class="flex gap-2 mt-2">
@@ -744,14 +681,7 @@
 										class={`text-base-500 text-xs text-center py-2 px-10
 								`}
 									>
-										{#if ollama}
-											{$i18n.t(
-												'Leave empty to include all models from "{{url}}/api/tags" endpoint',
-												{
-													url: url
-												}
-											)}
-										{:else if azure}
+										{#if azure}
 											{$i18n.t('Deployment names are required for Azure OpenAI')}
 											<!-- {$i18n.t('Leave empty to include all models from "{{url}}" endpoint', {
 											url: `${url}/openai/deployments`

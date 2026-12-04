@@ -50,6 +50,7 @@
 	} from '$lib/stores';
 
 	import Sidebar from '$lib/components/layout/Sidebar.svelte';
+	import OpenRouterKey from '$lib/components/layout/OpenRouterKey.svelte';
 	import Chat from '$lib/components/chat/Chat.svelte';
 	import { pageTabKey } from '$lib/components/chat/Tabs/tabs';
 	import ChangelogModal from '$lib/components/ChangelogModal.svelte';
@@ -216,10 +217,7 @@
 		});
 	};
 
-	const gotoAuth = async () => {
-		const currentUrl = `${$page.url.pathname}${$page.url.search}`;
-		await goto(`/auth?redirect=${encodeURIComponent(currentUrl)}`);
-	};
+	const gotoSessionError = () => goto('/error');
 
 	// Chat shortcuts act on the chat that has focus, otherwise the main chat. Chat tabs sit
 	// inside the main chat, so an element belongs to the nearest [data-chat] around it.
@@ -251,7 +249,7 @@
 
 	onMount(async () => {
 		if ($user === undefined || $user === null) {
-			await gotoAuth();
+			await gotoSessionError();
 			return;
 		}
 		if (!['user', 'admin'].includes($user?.role)) {
@@ -261,7 +259,9 @@
 		clearChatInputStorage();
 		// Requested beside settings. The page is drawn once settings are in;
 		// each of these shows up when it arrives.
-		void setBanners().catch((e) => console.error('Failed to load banners:', e));
+		if (!$config?.features?.personal_chat) {
+			void setBanners().catch((e) => console.error('Failed to load banners:', e));
+		}
 		// The new-chat page lists these under the composer; started now so they're in before it draws.
 		void refreshRecentChats(localStorage.token);
 		void refreshActiveFolders(localStorage.token);
@@ -396,7 +396,11 @@
 		};
 		setupKeyboardShortcuts();
 
-		if ($user?.role === 'admin' && ($settings?.showChangelog ?? true)) {
+		if (
+			!$config?.features?.personal_chat &&
+			$user?.role === 'admin' &&
+			($settings?.showChangelog ?? true)
+		) {
 			showChangelog.set($settings?.version !== $config.version);
 		}
 
@@ -451,7 +455,7 @@
 	}
 
 	$: if (loaded && ($user === undefined || $user === null)) {
-		void gotoAuth();
+		void gotoSessionError();
 	}
 
 	const checkForVersionUpdates = async () => {
@@ -497,7 +501,11 @@
 		<SettingsModal bind:show={$showSettings} />
 	{/await}
 {/if}
-<ChangelogModal bind:show={$showChangelog} />
+{#if $config?.features?.personal_chat}
+	<OpenRouterKey />
+{:else}
+	<ChangelogModal bind:show={$showChangelog} />
+{/if}
 
 {#if WEBUI_BUILD_CHANNEL === 'main' && version && compareVersion(version.latest, version.current) && ($settings?.showUpdateToast ?? true)}
 	<div class=" absolute bottom-8 right-8 z-50" in:fade={{ duration: 100 }}>

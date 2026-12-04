@@ -154,7 +154,7 @@
 								)
 							)}
 						</div>
-						{#if models[selectedModelIdx]?.info?.meta?.user && (!models[selectedModelIdx]?.info?.meta?.user.community || $config?.features.enable_community_sharing)}
+						{#if models[selectedModelIdx]?.info?.meta?.user && !models[selectedModelIdx]?.info?.meta?.user.community}
 							<div class="mt-0.5 text-sm font-normal text-base-400 dark:text-base-500">
 								{$i18n.t('By')}
 								{#if models[selectedModelIdx]?.info?.meta?.user.community}

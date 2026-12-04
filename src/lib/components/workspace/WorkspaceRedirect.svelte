@@ -21,7 +21,9 @@
 				goto('/', { replaceState: true });
 			}
 		} else {
-			goto('/workspace/models', { replaceState: true });
+			goto($config?.features?.personal_chat ? '/workspace/knowledge' : '/workspace/models', {
+				replaceState: true
+			});
 		}
 	});
 </script>

@@ -47,7 +47,6 @@ from open_webui.config import (
     CACHE_DIR,
     CORS_ALLOW_ORIGIN,
     DEFAULT_LOCALE,
-    ENABLE_ADMIN_ANALYTICS,
     # Admin
     ENABLE_ADMIN_CHAT_ACCESS,
     ENABLE_ADMIN_EXPORT,
@@ -108,6 +107,7 @@ from open_webui.env import (
     LICENSE_KEY,
     LOG_FORMAT,
     MAX_BODY_LOG_SIZE,
+    PERSONAL_CHAT,
     # Redis
     REDIS_KEY_PREFIX,
     REDIS_TASK_TTL,
@@ -152,7 +152,6 @@ from open_webui.models.groups import Groups, resolve_group_default_models
 from open_webui.models.users import Users
 from open_webui.routers import (
     apps,
-    analytics,
     audio,
     auths,
     automations,
@@ -174,7 +173,6 @@ from open_webui.routers import (
     models,
     notes,
     notifications,
-    ollama,
     openai,
     pipelines,
     prompts,
@@ -316,6 +314,8 @@ async def emit_chat_list_event(metadata: dict, chat_id: str):
 
 class SPAStaticFiles(StaticFiles):
     async def get_response(self, path: str, scope):
+        if path == 'api' or path.startswith(('api/', 'ollama/')):
+            raise StarletteHTTPException(status_code=404)
         try:
             return await super().get_response(path, scope)
         except (HTTPException, StarletteHTTPException) as ex:
@@ -348,7 +348,7 @@ class CORSStaticFiles(StaticFiles):
         return response
 
 
-if LOG_FORMAT != 'json':
+if LOG_FORMAT != 'json' and not PERSONAL_CHAT:
     banner = rf"""
  ██████╗ ██████╗ ███████╗███╗   ██╗    ██╗    ██╗███████╗██████╗ ██╗   ██╗██╗
 ██╔═══██╗██╔══██╗██╔════╝████╗  ██║    ██║    ██║██╔════╝██╔══██╗██║   ██║██║
@@ -594,7 +594,7 @@ app.state.redis = None
 # visual, textual, symbolic identifiers, metadata, and surrounding UI.
 # Do not alter, remove, obscure, or replace it except as LICENSE permits:
 # https://docs.openwebui.com/license.
-app.state.WEBUI_NAME = WEBUI_NAME
+app.state.WEBUI_NAME = 'Chat' if PERSONAL_CHAT else WEBUI_NAME
 app.state.LICENSE_METADATA = None
 app.state.USER_COUNT = None
 app.state.EXTERNAL_PWA_MANIFEST_URL = EXTERNAL_PWA_MANIFEST_URL
@@ -610,8 +610,6 @@ if ENABLE_OTEL:
 
 # Ollama
 
-
-app.state.OLLAMA_MODELS = {}
 
 # OpenAI
 
@@ -714,10 +712,8 @@ async def initialize_runtime_config(app: FastAPI):
         'rag.embedding_engine',
         'rag.embedding_model',
         'rag.openai.api_base_url',
-        'rag.ollama.base_url',
         'rag.azure_openai.base_url',
         'rag.openai.api_key',
-        'rag.ollama.api_key',
         'rag.azure_openai.api_key',
         'rag.embedding_batch_size',
         'rag.azure_openai.api_version',
@@ -735,20 +731,12 @@ async def initialize_runtime_config(app: FastAPI):
         url=(
             rag_config.get('rag.openai.api_base_url')
             if embedding_engine == 'openai'
-            else (
-                rag_config.get('rag.ollama.base_url')
-                if embedding_engine == 'ollama'
-                else rag_config.get('rag.azure_openai.base_url')
-            )
+            else rag_config.get('rag.azure_openai.base_url')
         ),
         key=(
             rag_config.get('rag.openai.api_key')
             if embedding_engine == 'openai'
-            else (
-                rag_config.get('rag.ollama.api_key')
-                if embedding_engine == 'ollama'
-                else rag_config.get('rag.azure_openai.api_key')
-            )
+            else rag_config.get('rag.azure_openai.api_key')
         ),
         embedding_batch_size=rag_config.get('rag.embedding_batch_size'),
         azure_api_version=(
@@ -820,7 +808,6 @@ app.add_middleware(
 app.mount('/ws', socket_app)
 
 
-app.include_router(ollama.router, prefix='/ollama', tags=['ollama'])
 app.include_router(openai.router, prefix='/openai', tags=['openai'])
 
 
@@ -864,9 +851,11 @@ app.include_router(groups.router, prefix='/api/v1/groups', tags=['groups'])
 app.include_router(files.router, prefix='/api/v1/files', tags=['files'])
 app.include_router(functions.router, prefix='/api/v1/functions', tags=['functions'])
 app.include_router(evaluations.router, prefix='/api/v1/evaluations', tags=['evaluations'])
-if ENABLE_ADMIN_ANALYTICS:
-    app.include_router(analytics.router, prefix='/api/v1/analytics', tags=['analytics'])
 app.include_router(utils.router, prefix='/api/v1/utils', tags=['utils'])
+if PERSONAL_CHAT:
+    from open_webui.routers import personal
+
+    app.include_router(personal.router, prefix='/api/v1/personal', tags=['personal'])
 app.include_router(machines.router, prefix='/api/v1/machines', tags=['machines'])
 app.include_router(automations.router, prefix='/api/v1/automations', tags=['automations'])
 app.include_router(calendar.router, prefix='/api/v1/calendars', tags=['calendars'])
@@ -967,66 +956,19 @@ async def unload_model(request: Request, form_data: ModelUnloadForm, user=Depend
     """
     Unified model unload endpoint.
     Resolves the provider that owns the model and calls its native unload mechanism.
-    Supports: Ollama (keep_alive=0) and llama.cpp (/models/unload).
+    Supports llama.cpp (/models/unload).
     """
     model_id = form_data.model
 
-    ollama_models = getattr(request.app.state, 'OLLAMA_MODELS', None) or {}
     openai_models = getattr(request.app.state, 'OPENAI_MODELS', None) or {}
 
     seen = set()
-    while model_id not in ollama_models and model_id not in openai_models and model_id not in seen:
+    while model_id not in openai_models and model_id not in seen:
         seen.add(model_id)
         model_info = await Models.get_model_by_id(model_id)
         if not model_info or not model_info.base_model_id:
             break
         model_id = model_info.base_model_id
-
-    # Ollama provider
-    if model_id in ollama_models:
-        ollama_config = await Config.get_many('ollama.base_urls', 'ollama.api_configs')
-        ollama_base_urls = ollama_config.get('ollama.base_urls') or []
-        ollama_api_configs = ollama_config.get('ollama.api_configs') or {}
-        url_indices = ollama_models[model_id].get('urls', [])
-        errors = []
-        for idx in url_indices:
-            url = ollama_base_urls[idx]
-            api_config = ollama_api_configs.get(
-                str(idx),
-                ollama_api_configs.get(url, {}),
-            )
-            key = api_config.get('key', None)
-
-            prefix_id = api_config.get('prefix_id', None)
-            actual_model = strip_provider_model_prefix(model_id, prefix_id)
-
-            payload = JSONCodec.dumps({'model': actual_model, 'keep_alive': 0, 'prompt': ''})
-
-            try:
-                timeout = aiohttp.ClientTimeout(total=30)
-                async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
-                    headers, cookies = await get_headers_and_cookies(request, url, key, api_config, user=user)
-                    async with session.post(
-                        f'{url}/api/generate',
-                        data=payload,
-                        headers=headers,
-                        cookies=cookies,
-                        ssl=AIOHTTP_CLIENT_SESSION_SSL,
-                    ) as r:
-                        if not r.ok:
-                            errors.append({'url_idx': idx, 'error': await r.text()})
-            except Exception as e:
-                log.exception(f'Failed to unload model on Ollama node {idx}: {e}')
-                errors.append({'url_idx': idx, 'error': str(e)})
-
-        await ollama.clear_models_cache(request)
-
-        if errors:
-            raise HTTPException(
-                status_code=500,
-                detail=f'Failed to unload model on {len(errors)} node(s): {errors}',
-            )
-        return {'status': True}
 
     # OpenAI-compatible providers
     if model_id in openai_models:
@@ -1086,7 +1028,7 @@ async def embeddings(request: Request, form_data: dict, user=Depends(get_verifie
 
     This handler:
       - Performs user/model checks and dispatches to the correct backend.
-      - Supports OpenAI, Ollama, router models, pipelines, and any compatible provider.
+      - Supports OpenAI, router models, pipelines, and compatible providers.
 
     Args:
         request (Request): Request context.
@@ -2459,7 +2401,6 @@ async def get_app_config(request: Request):
         'task.title.enable',
         'task.follow_up.enable',
         'task.tags.enable',
-        'ui.enable_community_sharing',
         'ui.enable_message_rating',
         'ui.enable_user_webhooks',
         'users.enable_status',
@@ -2516,6 +2457,7 @@ async def get_app_config(request: Request):
         },
         'features': {
             'slim': USE_SLIM,
+            'personal_chat': PERSONAL_CHAT,
             'auth_sessions': True,
             'tether': ENABLE_WEBSOCKET_SUPPORT and (UVICORN_WORKERS == 1 or bool(REDIS_URL)),
             # Public: required by login/signup page pre-auth
@@ -2534,6 +2476,7 @@ async def get_app_config(request: Request):
             # Authenticated: only consumed by logged-in frontend
             **(
                 {
+                    **({'openrouter_connected': await personal.openrouter_connected()} if PERSONAL_CHAT else {}),
                     'enable_api_keys': config.get('auth.enable_api_keys'),
                     'enable_password_change_form': config.get('ui.enable_password_change_form'),
                     'enable_version_update_check': ENABLE_VERSION_UPDATE_CHECK,
@@ -2573,13 +2516,11 @@ async def get_app_config(request: Request):
                     'enable_title_generation': config.get('task.title.enable'),
                     'enable_follow_up_generation': config.get('task.follow_up.enable'),
                     'enable_tags_generation': config.get('task.tags.enable'),
-                    'enable_community_sharing': config.get('ui.enable_community_sharing'),
                     'enable_message_rating': config.get('ui.enable_message_rating'),
                     'enable_user_webhooks': config.get('ui.enable_user_webhooks'),
                     'enable_user_status': config.get('users.enable_status'),
                     'enable_admin_export': ENABLE_ADMIN_EXPORT,
                     'enable_admin_chat_access': ENABLE_ADMIN_CHAT_ACCESS,
-                    'enable_admin_analytics': ENABLE_ADMIN_ANALYTICS,
                     'enable_google_drive_integration': config.get('google_drive.enable'),
                     'enable_onedrive_integration': config.get('onedrive.enable'),
                     'enable_memories': config.get('memories.enable'),

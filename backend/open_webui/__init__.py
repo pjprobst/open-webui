@@ -36,8 +36,8 @@ def main(
 
 @app.command()
 def serve(
-    host: str = '0.0.0.0',
-    port: int = 8080,
+    host: str = '127.0.0.1',
+    port: int = 47321,
 ):
     os.environ['FROM_INIT_PY'] = 'true'
     if os.getenv('WEBUI_SECRET_KEY') is None:
@@ -96,8 +96,8 @@ def serve(
 
 @app.command()
 def dev(
-    host: str = '0.0.0.0',
-    port: int = 8080,
+    host: str = '127.0.0.1',
+    port: int = 47321,
     reload: bool = True,
 ):
     from open_webui.env import UVICORN_WS_PER_MESSAGE_DEFLATE

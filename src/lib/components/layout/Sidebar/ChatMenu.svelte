@@ -15,7 +15,7 @@
 		getChatPinnedStatusById,
 		toggleChatPinnedStatusById
 	} from '$lib/apis/chats';
-	import { chats, folders, settings, theme, user, visibleControls } from '$lib/stores';
+	import { chats, config, folders, settings, theme, user, visibleControls } from '$lib/stores';
 	import { createMessagesList } from '$lib/utils';
 	import { saveChatPdf, saveTextPdf } from '$lib/utils/pdf';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -270,10 +270,14 @@
 				>
 					{#if pinned}
 						<PinSlashIcon className="size-3.5" strokeWidth="1.5" />
-						<div class="flex items-center">{$i18n.t('Unpin')}</div>
+						<div class="flex items-center">
+							{$config?.features?.personal_chat ? 'Remove bookmark' : $i18n.t('Unpin')}
+						</div>
 					{:else}
 						<PinIcon className="size-3.5" strokeWidth="1.5" />
-						<div class="flex items-center">{$i18n.t('Pin')}</div>
+						<div class="flex items-center">
+							{$config?.features?.personal_chat ? 'Bookmark' : $i18n.t('Pin')}
+						</div>
 					{/if}
 				</button>
 

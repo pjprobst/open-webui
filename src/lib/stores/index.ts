@@ -206,6 +206,7 @@ export type SettingsModalRequest = {
 
 export const showSidebar = writable(false);
 export const showSearch = writable(false);
+export const showOpenRouterKey = writable(false);
 export const showSettings: Writable<boolean | string | SettingsModalRequest> = writable(false);
 export const showChangelog = writable(false);
 
@@ -255,7 +256,7 @@ export const desktopEvent: Writable<DesktopEvent | null> = writable(null);
 
 export const isLastActiveTab = writable(true);
 
-export type Model = OpenAIModel | OllamaModel | AgentModel | RouterModel;
+export type Model = OpenAIModel | AgentModel | RouterModel;
 
 export interface AgentModel extends BaseModel {
 	owned_by: 'machine' | 'terminal'; // 'terminal' from older servers
@@ -271,7 +272,7 @@ type BaseModel = {
 	id: string;
 	name: string;
 	info?: ModelConfig;
-	owned_by: 'ollama' | 'openai' | 'router' | 'machine' | 'terminal';
+	owned_by: 'openai' | 'router' | 'machine' | 'terminal';
 };
 
 export interface OpenAIModel extends BaseModel {
@@ -287,41 +288,6 @@ export interface RouterModel extends BaseModel {
 	owned_by: 'router';
 	router: true;
 }
-
-export interface OllamaModel extends BaseModel {
-	owned_by: 'ollama';
-	details: OllamaModelDetails;
-	size: number;
-	description: string;
-	model: string;
-	modified_at: string;
-	digest: string;
-	ollama?: {
-		name?: string;
-		model?: string;
-		modified_at: string;
-		size?: number;
-		digest?: string;
-		details?: {
-			parent_model?: string;
-			format?: string;
-			family?: string;
-			families?: string[];
-			parameter_size?: string;
-			quantization_level?: string;
-		};
-		urls?: number[];
-	};
-}
-
-type OllamaModelDetails = {
-	parent_model: string;
-	format: string;
-	family: string;
-	families: string[] | null;
-	parameter_size: string;
-	quantization_level: string;
-};
 
 type Settings = {
 	pinnedModels?: string[];
@@ -467,6 +433,8 @@ type Config = {
 	default_prompt_suggestions: PromptSuggestion[] | null;
 	default_prompt_suggestions_i18n?: Record<string, { suggestion_prompts: PromptSuggestion[] }>;
 	features: {
+		personal_chat?: boolean;
+		openrouter_connected?: boolean;
 		enable_encrypted_channels?: boolean;
 		slim?: boolean;
 		auth: boolean;
@@ -484,11 +452,9 @@ type Config = {
 		enable_code_interpreter: boolean;
 		enable_admin_export: boolean;
 		enable_admin_chat_access: boolean;
-		enable_admin_analytics: boolean;
 		enable_context_compaction?: boolean;
 		enable_tool_permissions?: boolean;
 		enable_tool_permissions_auto?: boolean;
-		enable_community_sharing: boolean;
 		enable_memories: boolean;
 		enable_notes?: boolean;
 		enable_comments?: boolean;

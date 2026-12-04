@@ -7,14 +7,9 @@
 	} from '$lib/utils/audio';
 	import CommentsHost from '$lib/components/comments/CommentsHost.svelte';
 	import { io } from 'socket.io-client';
-	import { spring } from 'svelte/motion';
 	import { createPyodideWorker } from '$lib/pyodide/createPyodideWorker';
 	import { toast } from 'svelte-sonner';
 	import Toaster from '$lib/components/common/Toaster.svelte';
-
-	let loadingProgress = spring(0, {
-		stiffness: 0.05
-	});
 
 	import { onMount, tick, setContext, onDestroy } from 'svelte';
 	import {
@@ -68,13 +63,12 @@
 		removeMachineConnection
 	} from '$lib/utils/connections';
 
-	import { COMMUNITY_ORIGINS, WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
+	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 	import { bestMatchingLanguage, cleanText, getUserTimezone, removeAllDetails } from '$lib/utils';
 	import { setTextScale } from '$lib/utils/text-scale';
 	import { initializeTether, renewTetherSession } from '$lib/utils/tether';
 
 	import NotificationToast from '$lib/components/NotificationToast.svelte';
-	import SyncStatsModal from '$lib/components/chat/Settings/SyncStatsModal.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
 	import MfaManagement from '$lib/components/auth/MfaManagement.svelte';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -137,9 +131,6 @@
 	let isAuthRedirectInProgress = false;
 
 	let showRefresh = false;
-
-	let showSyncStatsModal = false;
-	let syncStatsEventData = null;
 
 	let heartbeatInterval = null;
 	let disconnectToastTimer = null;
@@ -794,15 +785,15 @@
 			clearInterval(tokenTimer);
 			tokenTimer = null;
 		}
-		// Await sign-out so it cannot clear the state of the new OAuth login
 		await userSignOut().catch((error) => {
-			console.error('Error signing out expired session:', error);
+			console.error('Error clearing an expired session:', error);
 		});
-		user.set(null);
 		localStorage.removeItem('token');
-		// Clear the OAuth token cookie so /auth doesn't auto-login and redirect-loop
-		document.cookie = 'token=; Max-Age=0; path=/';
-		toast.error($i18n.t('Session expired. Please sign in again.'));
+		if ($config?.features?.personal_chat) {
+			window.location.reload();
+			return;
+		}
+		user.set(null);
 		isAuthRedirectInProgress = false;
 	};
 
@@ -900,17 +891,6 @@
 		}
 	};
 
-	const windowMessageEventHandler = async (event) => {
-		if (!COMMUNITY_ORIGINS.includes(event.origin)) {
-			return;
-		}
-
-		if (event.data === 'export:stats' || event.data?.type === 'export:stats') {
-			syncStatsEventData = event.data;
-			showSyncStatsModal = true;
-		}
-	};
-
 	onMount(async () => {
 		const originalFetch = window.fetch.bind(window);
 		stopTether = await initializeTether(originalFetch);
@@ -935,8 +915,6 @@
 
 			return response;
 		};
-
-		window.addEventListener('message', windowMessageEventHandler);
 
 		let touchstartY = 0;
 
@@ -1096,8 +1074,8 @@
 		};
 		window.addEventListener('beforeunload', beforeUnloadHandler);
 
-		const token = localStorage.token;
-		const sessionUserRequest = token ? getSessionUser(token) : null;
+		let token = localStorage.token;
+		let sessionUserRequest = token ? getSessionUser(token).catch(() => null) : null;
 		// The app is drawn once settings are in, so they load beside the config and translations.
 		sessionUserRequest
 			?.then((sessionUser) => {
@@ -1111,8 +1089,17 @@
 
 		let backendConfig = null;
 		try {
-			backendConfig = await getBackendConfig(localStorage.token);
-			console.log('Backend config:', backendConfig);
+			backendConfig = await getBackendConfig(token).catch(() => getBackendConfig());
+			if (backendConfig.features?.personal_chat && !(await sessionUserRequest)) {
+				const response = await fetch(`${WEBUI_API_BASE_URL}/personal/session`, { method: 'POST' });
+				const sessionUser = await response.json();
+				if (!response.ok)
+					throw new Error(sessionUser.detail ?? 'Could not open the local session.');
+				token = sessionUser.token;
+				localStorage.token = token;
+				sessionUserRequest = Promise.resolve(sessionUser);
+				backendConfig = await getBackendConfig(token);
+			}
 		} catch (error) {
 			if (error?.authRedirect) {
 				// Forward-auth proxy is redirecting to an external login page.
@@ -1140,6 +1127,10 @@
 		if (backendConfig) {
 			// Save Backend Status to Store
 			await config.set(backendConfig);
+			document.documentElement.toggleAttribute(
+				'data-personal',
+				!!backendConfig.features?.personal_chat
+			);
 			// LICENSE covers this Open WebUI branding surface, including name, logo,
 			// visual, textual, symbolic identifiers, metadata, and surrounding UI.
 			// Do not alter, remove, obscure, or replace it except as LICENSE permits:
@@ -1187,48 +1178,10 @@
 
 		await tick();
 
-		if (
-			document.documentElement.classList.contains('her') &&
-			document.getElementById('progress-bar')
-		) {
-			loadingProgress.subscribe((value) => {
-				const progressBar = document.getElementById('progress-bar');
-
-				if (progressBar) {
-					progressBar.style.width = `${value}%`;
-				}
-			});
-
-			await loadingProgress.set(100);
-
-			document.getElementById('splash-screen')?.remove();
-
-			const audio = new Audio(`/audio/greeting.mp3`);
-			const playAudio = () => {
-				audio.play();
-				document.removeEventListener('click', playAudio);
-			};
-
-			document.addEventListener('click', playAudio);
-
-			loaded = true;
-		} else {
-			document.getElementById('splash-screen')?.remove();
-			loaded = true;
-		}
-
-		// Auto-show SyncStatsModal when opened with ?sync=true (from community)
-		if (
-			(window.opener ?? false) &&
-			$page.url.searchParams.get('sync') === 'true' &&
-			($config?.features?.enable_community_sharing ?? false)
-		) {
-			showSyncStatsModal = true;
-		}
+		loaded = true;
 
 		return () => {
 			window.removeEventListener('resize', onResize);
-			window.removeEventListener('message', windowMessageEventHandler);
 			document.removeEventListener('touchstart', touchstartHandler);
 			document.removeEventListener('touchmove', touchmoveHandler);
 			document.removeEventListener('touchend', touchendHandler);
@@ -1276,17 +1229,7 @@
 	Do not alter, remove, obscure, or replace it except as LICENSE permits:
 	https://docs.openwebui.com/license. -->
 	<title>{$WEBUI_NAME}</title>
-	<link crossorigin="anonymous" rel="icon" href="{WEBUI_BASE_URL}/static/favicon.png" />
-
 	<meta name="apple-mobile-web-app-title" content={$WEBUI_NAME} />
-	<meta name="description" content={$WEBUI_NAME} />
-	<link
-		rel="search"
-		type="application/opensearchdescription+xml"
-		title={$WEBUI_NAME}
-		href="/opensearch.xml"
-		crossorigin="use-credentials"
-	/>
 </svelte:head>
 
 <a
@@ -1313,10 +1256,6 @@
 		</div>
 		<CommentsHost />
 	</div>
-{/if}
-
-{#if $config?.features.enable_community_sharing}
-	<SyncStatsModal bind:show={showSyncStatsModal} eventData={syncStatsEventData} />
 {/if}
 
 <div aria-live="polite">
